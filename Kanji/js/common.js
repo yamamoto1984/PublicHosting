@@ -33,6 +33,8 @@ const state = {
   currentStrokeIdx: 1,
   strokeCooldownUntil: 0,
   strokeCooldownTimer: null,
+  answerCooldownUntil: 0,
+  answerCooldownTimer: null,
   recognizeTimer: null,
   recognizeAbortController: null,
   svgPathsCache: {},     // メモリ内SVGパスキャッシュ
@@ -45,6 +47,13 @@ function clearStrokeCooldownTimer() {
   if (state.strokeCooldownTimer) {
     clearInterval(state.strokeCooldownTimer);
     state.strokeCooldownTimer = null;
+  }
+}
+
+function clearAnswerCooldownTimer() {
+  if (state.answerCooldownTimer) {
+    clearInterval(state.answerCooldownTimer);
+    state.answerCooldownTimer = null;
   }
 }
 

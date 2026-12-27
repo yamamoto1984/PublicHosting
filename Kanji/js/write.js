@@ -246,6 +246,7 @@ function runWriteSearch(rawQuery) {
   if (!trimmed) return;
 
   clearStrokeCooldownTimer();
+  clearAnswerCooldownTimer();
   writeMatchArea.style.display = "block";
   hintCard.style.display = "none";
   state.selectedWriteKanji = null;
@@ -371,8 +372,33 @@ function runWriteSearch(rawQuery) {
   if (matches.length === 1) buttons[0].click();
 }
 
+function updateAnswerCooldownUI() {
+  const answerBtn = document.querySelector(".answer-btn");
+  if (!answerBtn) return;
+  const remainingMs = state.answerCooldownUntil - Date.now();
+  if (remainingMs > 0) {
+    const sec = Math.ceil(remainingMs / 1000);
+    answerBtn.disabled = true;
+    answerBtn.textContent = `⏳ あと ${sec}秒`;
+  } else {
+    answerBtn.disabled = false;
+    answerBtn.textContent = "✨ こたえをみる";
+    clearAnswerCooldownTimer();
+  }
+}
+
+function startAnswerCooldown() {
+  clearAnswerCooldownTimer();
+  state.answerCooldownUntil = Date.now() + 10000;
+  updateAnswerCooldownUI();
+  state.answerCooldownTimer = setInterval(() => {
+    updateAnswerCooldownUI();
+  }, 200);
+}
+
 function selectKanjiForHint(kanji) {
   clearStrokeCooldownTimer();
+  startAnswerCooldown();
   state.selectedWriteKanji = kanji;
   state.activeHint = null;
   state.currentStrokeIdx = 1;
@@ -542,6 +568,20 @@ async function renderHint() {
       <a class="google-search-link" href="${googleUrl}" target="_blank" rel="noopener noreferrer">
         🔎 「${k.kanji}」を さらに調べる（Google検索）
       </a>`;
+  } else if (state.activeHint === "examples") {
+    hintStage.innerHTML = `<div style="color:var(--text-sub); font-weight:bold;">使用例を よみこみちゅう...</div>`;
+    const examples = await fetchWordExampleClue(k.kanji);
+    if (state.activeHint !== "examples" || state.selectedWriteKanji?.kanji !== k.kanji) return;
+
+    const exampleHtml = examples.length
+      ? examples.map(ex => `<div class="meaning-ja-box" style="margin-top:6px;">📖 ${ex}</div>`).join("")
+      : "この漢字を使った主なことばのデータが見つかりませんでした。<br>「こたえをみる」の「さらに調べる」から かくにんしてね！";
+
+    hintStage.innerHTML = `
+      <div style="font-size:0.9rem; font-weight:bold; color:var(--text-sub); margin-bottom:8px;">「${k.kanji}」を使ったことば（使用例）</div>
+      <div style="width:100%;">
+        ${exampleHtml}
+      </div>`;
   }
 }
 
@@ -549,14 +589,9 @@ searchBtn.addEventListener("click", () => runWriteSearch(readingInput.value));
 readingInput.addEventListener("keydown", e => {
   if (e.key === "Enter") runWriteSearch(readingInput.value);
 });
-chipButtons.forEach(chip => {
-  chip.addEventListener("click", () => {
-    readingInput.value = chip.dataset.query;
-    runWriteSearch(chip.dataset.query);
-  });
-});
 hintStepButtons.forEach(btn => {
   btn.addEventListener("click", () => {
+    if (btn.dataset.hint === "answer" && Date.now() < state.answerCooldownUntil) return;
     state.activeHint = btn.dataset.hint;
     if (state.activeHint === "strokeByStroke") state.currentStrokeIdx = 1;
     renderHint();
