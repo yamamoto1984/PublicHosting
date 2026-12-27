@@ -1,7 +1,13 @@
-const CACHE_NAME = "kanji-helper-v2";
+const CACHE_NAME = "kanji-helper-v4";
 const APP_SHELL = [
   "./",
   "./index.html",
+  "./css/style.css",
+  "./js/data.js",
+  "./js/common.js",
+  "./js/read.js",
+  "./js/write.js",
+  "./js/main.js",
   "./manifest.json",
   "./favicon.svg",
   "./icon-192.png",
