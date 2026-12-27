@@ -591,6 +591,36 @@
       overflow-wrap: anywhere;
       word-break: break-word;
     }
+    .match-clue-list {
+      display: flex;
+      flex-direction: column;
+      gap: 3px;
+      width: 100%;
+      margin-top: 2px;
+    }
+    .match-clue-text {
+      font-size: 0.74rem;
+      font-weight: 700;
+      color: var(--text-sub);
+      line-height: 1.35;
+      overflow-wrap: anywhere;
+      word-break: break-word;
+    }
+    .match-clue-text strong {
+      color: var(--text-main);
+    }
+    .match-example-text {
+      font-size: 0.74rem;
+      font-weight: 700;
+      color: var(--orange-dark);
+      background: var(--orange-light);
+      border-radius: 8px;
+      padding: 3px 7px;
+      line-height: 1.35;
+      max-width: 100%;
+      overflow-wrap: anywhere;
+      word-break: break-word;
+    }
 
     /* ヒント表示エリア */
     .hint-stage {
@@ -989,8 +1019,30 @@
       "港": { kanji: "港", grade: 3, stroke_count: 12, on_readings: ["コウ"], kun_readings: ["みなと"], meanings_ja: ["みなと", "ふねがとまるところ"], radicalChar: "氵", radical: "さんずい" },
       "飲": { kanji: "飲", grade: 3, stroke_count: 12, on_readings: ["イン"], kun_readings: ["の.む"], meanings_ja: ["のむ", "のみもの"], radicalChar: "飠", radical: "しょくへん" },
       "続": { kanji: "続", grade: 4, stroke_count: 13, on_readings: ["ゾク"], kun_readings: ["つづ.く", "つづ.ける"], meanings_ja: ["つづく", "つづける", "つながる"], radicalChar: "糸", radical: "いとへん" },
-      "漁": { kanji: "漁", grade: 4, stroke_count: 14, on_readings: ["ギョ", "リョウ"], kun_readings: ["あさ.る"], meanings_ja: ["さかなをとること", "りょう"], radicalChar: "氵", radical: "さんずい" }
+      "漁": { kanji: "漁", grade: 4, stroke_count: 14, on_readings: ["ギョ", "リョウ"], kun_readings: ["あさ.る"], meanings_ja: ["さかなをとること", "りょう"], radicalChar: "氵", radical: "さんずい" },
+      "群": { kanji: "群", grade: 4, stroke_count: 13, on_readings: ["グン"], kun_readings: ["む.れる", "む.れ", "むら", "むら.がる"], meanings_ja: ["むれ", "むれる", "あつまる"], radicalChar: "羊", radical: "ひつじ" }
     };
+
+    /* =========================================================================
+       2020年度（令和2年度）学習指導要領改訂の学年補正テーブル
+       （kanjiapi.dev / KANJIDIC2 の古い学年データを現行の小学4年生配当に補正）
+       ========================================================================= */
+    const GRADE_OVERRIDES_2020 = {
+      // 新規追加された都道府県名の漢字（20字 → 小4）
+      "茨": 4, "媛": 4, "岡": 4, "潟": 4, "岐": 4,
+      "熊": 4, "香": 4, "佐": 4, "埼": 4, "崎": 4,
+      "滋": 4, "鹿": 4, "縄": 4, "井": 4, "沖": 4,
+      "栃": 4, "奈": 4, "梨": 4, "阪": 4, "阜": 4,
+      // 小5・小6から小4へ移動した都道府県名の漢字（5字 → 小4）
+      "群": 4, "賀": 4, "徳": 4, "富": 4, "城": 4
+    };
+
+    function getNormalizedGrade(kanjiChar, apiGrade) {
+      if (Object.prototype.hasOwnProperty.call(GRADE_OVERRIDES_2020, kanjiChar)) {
+        return GRADE_OVERRIDES_2020[kanjiChar];
+      }
+      return apiGrade;
+    }
 
     /* =========================================================================
        部首の形→日本語の名前（主要部首＋康熙部首）
@@ -1047,6 +1099,7 @@
     const CACHE_SVG_PREFIX = "kanji_helper_svg_v1_";
     const CACHE_SVG_INFO_PREFIX = "kanji_helper_svg_info_v2_";
     const CACHE_JA_MEANING_PREFIX = "kanji_helper_ja_meaning_v1_";
+    const CACHE_WORDS_PREFIX = "kanji_helper_words_v1_";
     const STROKE_COOLDOWN_MS = 3000;
     const HANDWRITING_API_URL = "https://inputtools.google.com/request?ime=handwriting&app=mobilesearch&cs=1&oe=UTF-8";
     const KANJI_CHAR_RE = /^[\u4e00-\u9faf\u3400-\u4dbf]$/;
@@ -1073,7 +1126,8 @@
       recognizeAbortController: null,
       svgPathsCache: {},     // メモリ内SVGパスキャッシュ
       svgInfoCache: {},      // メモリ内 { paths, radicalChar, radicalName }
-      jaMeaningCache: {}     // メモリ内日本語意味キャッシュ
+      jaMeaningCache: {},    // メモリ内日本語意味キャッシュ
+      wordsCache: {}         // メモリ内ことばの例キャッシュ
     };
 
     function clearStrokeCooldownTimer() {
@@ -1095,6 +1149,12 @@
       } catch (e) {
         console.warn("キャッシュ読み込みエラー:", e);
       }
+      // 既存キャッシュにも2020年度改訂の学年補正を適用
+      Object.values(state.detailsMap).forEach(item => {
+        if (item && item.kanji) {
+          item.grade = getNormalizedGrade(item.kanji, item.grade);
+        }
+      });
     }
 
     function saveDetailsCache() {
@@ -1148,6 +1208,19 @@
       loadingBar.classList.toggle("active", isLoading);
     }
 
+    function applyGradeOverridesToList(g, rawList) {
+      const set = new Set(
+        (rawList || []).filter(ch => {
+          const override = GRADE_OVERRIDES_2020[ch];
+          return override === undefined || override === g;
+        })
+      );
+      Object.entries(GRADE_OVERRIDES_2020).forEach(([ch, targetGrade]) => {
+        if (targetGrade === g) set.add(ch);
+      });
+      return Array.from(set);
+    }
+
     async function fetchGradeList(g) {
       if (state.gradeLists[g]) return state.gradeLists[g];
 
@@ -1155,28 +1228,31 @@
       try {
         const cached = localStorage.getItem(key);
         if (cached) {
-          state.gradeLists[g] = JSON.parse(cached);
-          return state.gradeLists[g];
+          const corrected = applyGradeOverridesToList(g, JSON.parse(cached));
+          state.gradeLists[g] = corrected;
+          return corrected;
         }
       } catch (e) {}
 
       const res = await fetch(`https://kanjiapi.dev/v1/kanji/grade-${g}`);
       if (!res.ok) throw new Error(`HTTP ${res.status}`);
-      const list = await res.json();
-      state.gradeLists[g] = list;
-      try { localStorage.setItem(key, JSON.stringify(list)); } catch (e) {}
-      return list;
+      const rawList = await res.json();
+      try { localStorage.setItem(key, JSON.stringify(rawList)); } catch (e) {}
+      const corrected = applyGradeOverridesToList(g, rawList);
+      state.gradeLists[g] = corrected;
+      return corrected;
     }
 
     async function ensureGradeDataLoaded(maxGrade) {
       setLoading(true, `小1〜小${maxGrade}の 漢字データを よみこみちゅう...`);
       dataStatusBadge.textContent = "よみこみちゅう...";
       try {
-        const allChars = [];
+        const charSet = new Set();
         for (let g = 1; g <= maxGrade; g++) {
           const list = await fetchGradeList(g);
-          allChars.push(...list);
+          list.forEach(ch => charSet.add(ch));
         }
+        const allChars = Array.from(charSet);
 
         // 未取得の漢字だけ詳細を取得（並列バッチ処理）
         const missing = allChars.filter(ch => !state.detailsMap[ch] || !state.detailsMap[ch].on_readings);
@@ -1190,16 +1266,17 @@
                 const res = await fetch(`https://kanjiapi.dev/v1/kanji/${encodeURIComponent(ch)}`);
                 if (res.ok) {
                   const data = await res.json();
-                  // フォールバックに日本語部首名があれば引き継ぐ
-                  const fallbackRadical = FALLBACK_KANJI[ch]?.radical || "";
+                  const fallback = FALLBACK_KANJI[ch];
                   state.detailsMap[ch] = {
                     kanji: data.kanji,
-                    grade: data.grade,
+                    grade: getNormalizedGrade(data.kanji, data.grade),
                     stroke_count: data.stroke_count,
                     on_readings: data.on_readings || [],
                     kun_readings: data.kun_readings || [],
                     meanings: data.meanings || [],
-                    radical: fallbackRadical
+                    radicalChar: fallback?.radicalChar || "",
+                    radical: fallback?.radical || "",
+                    meanings_ja: fallback?.meanings_ja || []
                   };
                 }
               } catch (err) {
@@ -1792,7 +1869,7 @@
           const data = await res.json();
           k = {
             kanji: data.kanji,
-            grade: data.grade,
+            grade: getNormalizedGrade(data.kanji, data.grade),
             stroke_count: data.stroke_count,
             on_readings: data.on_readings || [],
             kun_readings: data.kun_readings || [],
@@ -1912,15 +1989,126 @@
       return null;
     }
 
+    // 候補カード用に「他の読み方」と「ことばの例（伏せ字）」を作る
+    function getOtherReadingsText(k, hitText) {
+      const hitNorms = new Set(
+        (hitText || "")
+          .split("/")
+          .map(s => normalizeText(s.replace(/^(音|訓)：/, "")))
+          .filter(Boolean)
+      );
+
+      const otherKun = (k.kun_readings || [])
+        .filter(r => !getKunVariants(r).some(v => hitNorms.has(v)))
+        .slice(0, 2);
+
+      if (otherKun.length > 0) {
+        return `ほか(訓)：${otherKun.join("、")}`;
+      }
+
+      const otherOn = (k.on_readings || [])
+        .filter(r => !hitNorms.has(normalizeText(r)))
+        .slice(0, 2);
+
+      if (otherOn.length > 0) {
+        return `ほか(音)：${otherOn.join("、")}`;
+      }
+
+      return "";
+    }
+
+    function pickFallbackWordExample(k) {
+      const jaMeanings = k.meanings_ja || FALLBACK_KANJI[k.kanji]?.meanings_ja;
+      if (jaMeanings && jaMeanings.length > 0) {
+        return `いみ：${jaMeanings[0]}`;
+      }
+      return "";
+    }
+
+    async function fetchWordExampleClue(kanjiChar) {
+      if (Object.prototype.hasOwnProperty.call(state.wordsCache, kanjiChar)) {
+        return state.wordsCache[kanjiChar];
+      }
+
+      const cacheKey = CACHE_WORDS_PREFIX + kanjiChar;
+      try {
+        const cached = localStorage.getItem(cacheKey);
+        if (cached) {
+          const parsed = JSON.parse(cached);
+          state.wordsCache[kanjiChar] = parsed;
+          return parsed;
+        }
+      } catch (e) {}
+
+      try {
+        const res = await fetch(`https://kanjiapi.dev/v1/words/${encodeURIComponent(kanjiChar)}`);
+        if (!res.ok) throw new Error("words fetch failed");
+        const words = await res.json();
+        const picked = [];
+        const seen = new Set();
+
+        for (const w of words) {
+          const variant = (w.variants || []).find(v =>
+            v.written &&
+            v.written.includes(kanjiChar) &&
+            v.written.length >= 2 &&
+            v.written.length <= 4 &&
+            v.pronounced &&
+            v.pronounced.length <= 8 &&
+            !/[a-zA-Z0-9\s]/.test(v.written)
+          );
+          if (!variant) continue;
+          const masked = variant.written.split(kanjiChar).join("◯");
+          if (seen.has(masked)) continue;
+          seen.add(masked);
+          picked.push(`${masked}（${variant.pronounced}）`);
+          if (picked.length >= 2) break;
+        }
+
+        state.wordsCache[kanjiChar] = picked;
+        try { localStorage.setItem(cacheKey, JSON.stringify(picked)); } catch (e) {}
+        return picked;
+      } catch (e) {
+        state.wordsCache[kanjiChar] = [];
+        return [];
+      }
+    }
+
+    function hydrateCandidateExamples(containerEl) {
+      const exampleEls = Array.from(containerEl.querySelectorAll(".match-example-text[data-example-for]"));
+      const chars = [...new Set(exampleEls.map(el => el.dataset.exampleFor).filter(Boolean))];
+      chars.forEach(ch => {
+        fetchWordExampleClue(ch).then(examples => {
+          if (!examples || !examples.length) return;
+          const targets = containerEl.querySelectorAll(`.match-example-text[data-example-for="${ch}"]`);
+          targets.forEach(el => {
+            el.textContent = `例：${examples.join(" / ")}`;
+            el.style.display = "block";
+          });
+        });
+      });
+    }
+
     function createMatchButtonHtml(item, idx) {
+      const k = item.kanji;
+      const otherReadings = getOtherReadingsText(k, item.hitText);
+      const cachedExamples = state.wordsCache[k.kanji];
+      const fallbackClue = pickFallbackWordExample(k);
+      const initialExample = (cachedExamples && cachedExamples.length > 0)
+        ? `例：${cachedExamples.join(" / ")}`
+        : fallbackClue;
+
       return `
-        <button type="button" class="match-item" data-char="${item.kanji.kanji}">
+        <button type="button" class="match-item" data-char="${k.kanji}">
           <div class="match-item-top">
             <span class="match-q">？</span>
-            <span class="badge" style="font-size:0.68rem;">小${item.kanji.grade}・${item.kanji.stroke_count}画</span>
+            <span class="badge" style="font-size:0.68rem;">小${k.grade}・${k.stroke_count}画</span>
           </div>
-          <span style="font-size:0.82rem;">ヒントをみる (${idx + 1})</span>
           <span class="match-hit-label">${item.hitText}</span>
+          <div class="match-clue-list">
+            ${otherReadings ? `<span class="match-clue-text">${otherReadings}</span>` : ""}
+            <span class="match-example-text" data-example-for="${k.kanji}" style="display:${initialExample ? "block" : "none"};">${initialExample}</span>
+          </div>
         </button>`;
     }
 
@@ -2019,6 +2207,7 @@
             if (target) selectKanjiForHint(target);
           });
         });
+        hydrateCandidateExamples(writeMatchList);
         return;
       }
 
@@ -2041,6 +2230,7 @@
           if (target) selectKanjiForHint(target.kanji);
         });
       });
+      hydrateCandidateExamples(writeMatchList);
 
       if (matches.length === 1) buttons[0].click();
     }
