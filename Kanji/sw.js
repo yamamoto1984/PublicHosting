@@ -1,4 +1,4 @@
-const CACHE_NAME = "kanji-helper-v5";
+const CACHE_NAME = "kanji-helper-v6";
 const APP_SHELL = [
   "./",
   "./index.html",
@@ -45,17 +45,14 @@ self.addEventListener("fetch", event => {
     return;
   }
 
-  // アプリ本体はキャッシュ優先（バックグラウンド更新）
+  // アプリ本体もネットワーク優先（オンライン時は常に最新版、オフライン時はキャッシュ）
   event.respondWith(
-    caches.match(req).then(cached => {
-      const fetchPromise = fetch(req).then(networkRes => {
-        if (networkRes && networkRes.ok) {
-          const clone = networkRes.clone();
-          caches.open(CACHE_NAME).then(cache => cache.put(req, clone));
-        }
-        return networkRes;
-      }).catch(() => cached);
-      return cached || fetchPromise;
-    })
+    fetch(req, { cache: "no-cache" }).then(networkRes => {
+      if (networkRes && networkRes.ok) {
+        const clone = networkRes.clone();
+        caches.open(CACHE_NAME).then(cache => cache.put(req, clone));
+      }
+      return networkRes;
+    }).catch(() => caches.match(req))
   );
 });
