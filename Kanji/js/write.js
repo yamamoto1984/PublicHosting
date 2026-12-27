@@ -99,17 +99,36 @@ function pickFallbackWordExample(k) {
   return "";
 }
 
+const WORD_VALID_RE = /^[\u3040-\u30ff\u3400-\u4dbf\u4e00-\u9faf々]+$/;
+
+function getWordPriorityScore(priorities) {
+  if (!Array.isArray(priorities) || priorities.length === 0) return 0;
+  let score = 0;
+  for (const p of priorities) {
+    if (p === "ichi1") score += 100;
+    else if (p === "news1") score += 80;
+    else if (p === "gai1" || p === "spec1") score += 60;
+    else if (p === "ichi2" || p === "news2" || p === "spec2") score += 40;
+    else if (/^nf(\d{2})$/.test(p)) {
+      const rank = parseInt(p.slice(2), 10);
+      score += Math.max(5, 50 - rank);
+    }
+  }
+  return score;
+}
+
 async function fetchWordExampleClue(kanjiChar) {
-  if (Object.prototype.hasOwnProperty.call(state.wordsCache, kanjiChar)) {
-    return state.wordsCache[kanjiChar];
+  const gradeKey = `${kanjiChar}_g${state.grade}`;
+  if (Object.prototype.hasOwnProperty.call(state.wordsCache, gradeKey)) {
+    return state.wordsCache[gradeKey];
   }
 
-  const cacheKey = CACHE_WORDS_PREFIX + kanjiChar;
+  const cacheKey = CACHE_WORDS_PREFIX + gradeKey;
   try {
     const cached = localStorage.getItem(cacheKey);
     if (cached) {
       const parsed = JSON.parse(cached);
-      state.wordsCache[kanjiChar] = parsed;
+      state.wordsCache[gradeKey] = parsed;
       return parsed;
     }
   } catch (e) {}
@@ -118,32 +137,68 @@ async function fetchWordExampleClue(kanjiChar) {
     const res = await fetch(`https://kanjiapi.dev/v1/words/${encodeURIComponent(kanjiChar)}`);
     if (!res.ok) throw new Error("words fetch failed");
     const words = await res.json();
-    const picked = [];
-    const seen = new Set();
+    const allowedKanjiSet = new Set(getFilteredKanji().map(k => k.kanji));
+    const candidates = [];
 
     for (const w of words) {
-      const variant = (w.variants || []).find(v =>
-        v.written &&
-        v.written.includes(kanjiChar) &&
-        v.written.length >= 2 &&
-        v.written.length <= 4 &&
-        v.pronounced &&
-        v.pronounced.length <= 8 &&
-        !/[a-zA-Z0-9\s]/.test(v.written)
-      );
-      if (!variant) continue;
-      const masked = variant.written.split(kanjiChar).join("◯");
-      if (seen.has(masked)) continue;
-      seen.add(masked);
-      picked.push(`${masked}（${variant.pronounced}）`);
+      for (const v of (w.variants || [])) {
+        const written = v.written || "";
+        const pronounced = v.pronounced || "";
+        if (!written.includes(kanjiChar)) continue;
+        if (written.length < 2 || written.length > 4) continue;
+        if (!pronounced || pronounced.length > 8) continue;
+        if (!WORD_VALID_RE.test(written)) continue;
+
+        const priorityScore = getWordPriorityScore(v.priorities);
+        if (priorityScore <= 0) continue; // レア語・マイナー語は除外
+
+        let score = priorityScore;
+        let hasUnknownKanji = false;
+
+        for (const ch of written) {
+          if (ch === kanjiChar) continue;
+          if (KANJI_CHAR_RE.test(ch)) {
+            if (allowedKanjiSet.has(ch)) {
+              score += 25;
+            } else {
+              score -= 45;
+              hasUnknownKanji = true;
+            }
+          }
+        }
+
+        // 2〜3文字の短い言葉を優先
+        if (written.length === 2) score += 20;
+        else if (written.length === 3) score += 12;
+
+        // 他の漢字がすべて選択学年以下ならさらに優先
+        if (!hasUnknownKanji) score += 30;
+
+        candidates.push({
+          written,
+          pronounced,
+          masked: written.split(kanjiChar).join("◯"),
+          score
+        });
+      }
+    }
+
+    candidates.sort((a, b) => b.score - a.score);
+
+    const picked = [];
+    const seen = new Set();
+    for (const c of candidates) {
+      if (seen.has(c.masked)) continue;
+      seen.add(c.masked);
+      picked.push(`${c.masked}（${c.pronounced}）`);
       if (picked.length >= 2) break;
     }
 
-    state.wordsCache[kanjiChar] = picked;
+    state.wordsCache[gradeKey] = picked;
     try { localStorage.setItem(cacheKey, JSON.stringify(picked)); } catch (e) {}
     return picked;
   } catch (e) {
-    state.wordsCache[kanjiChar] = [];
+    state.wordsCache[gradeKey] = [];
     return [];
   }
 }
@@ -166,7 +221,7 @@ function hydrateCandidateExamples(containerEl) {
 function createMatchButtonHtml(item, idx) {
   const k = item.kanji;
   const otherReadings = getOtherReadingsText(k, item.hitText);
-  const cachedExamples = state.wordsCache[k.kanji];
+  const cachedExamples = state.wordsCache[`${k.kanji}_g${state.grade}`];
   const fallbackClue = pickFallbackWordExample(k);
   const initialExample = (cachedExamples && cachedExamples.length > 0)
     ? `例：${cachedExamples.join(" / ")}`

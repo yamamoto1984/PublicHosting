@@ -10,7 +10,7 @@ const CACHE_DETAIL_KEY = "kanji_helper_details_v1";
 const CACHE_SVG_PREFIX = "kanji_helper_svg_v1_";
 const CACHE_SVG_INFO_PREFIX = "kanji_helper_svg_info_v2_";
 const CACHE_JA_MEANING_PREFIX = "kanji_helper_ja_meaning_v1_";
-const CACHE_WORDS_PREFIX = "kanji_helper_words_v1_";
+const CACHE_WORDS_PREFIX = "kanji_helper_words_v2_";
 const STROKE_COOLDOWN_MS = 3000;
 const HANDWRITING_API_URL = "https://inputtools.google.com/request?ime=handwriting&app=mobilesearch&cs=1&oe=UTF-8";
 const KANJI_CHAR_RE = /^[\u4e00-\u9faf\u3400-\u4dbf]$/;
